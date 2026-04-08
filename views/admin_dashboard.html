@@ -1,0 +1,124 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>{{.Title}}</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script defer src="https://cdn.jsdelivr.net/npm/alpinejs@3.x.x/dist/cdn.min.js"></script>
+</head>
+<body class="bg-gray-100 min-h-screen flex flex-col items-center justify-center p-4">
+    <div x-data="{ message: '', users: [], emailFilter: '' }" x-init="
+        fetchUsers = async () => {
+            let url = '/admin/users';
+            if (emailFilter) {
+                url += `?email=${emailFilter}`;
+            }
+            try {
+                const response = await fetch(url);
+                if (!response.ok) {
+                    throw new Error(`HTTP error! status: ${response.status}`);
+                }
+                users = await response.json();
+            } catch (error) {
+                message = 'Error fetching users: ' + error.message;
+                setTimeout(() => message = '', 3000);
+            }
+        };
+        fetchUsers();
+    " class="bg-white p-8 rounded-lg shadow-md w-full max-w-6xl text-center">
+        <h2 class="text-2xl font-bold mb-6 text-gray-800">Admin Dashboard</h2>
+
+        <template x-if="message">
+            <div x-text="message" class="mb-4 p-3 rounded-md text-sm"
+                 :class="message.includes('successfully') ? 'bg-green-100 text-green-800' : 'bg-red-100 text-red-800'">
+            </div>
+        </template>
+
+        <div class="mb-6">
+            <h3 class="text-xl font-bold mb-4 text-gray-800">Create New User</h3>
+            <form @submit.prevent="
+                fetch('/admin/create-user', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+                    body: new URLSearchParams({
+                        name: $refs.name.value,
+                        email: $refs.email.value,
+                        password: $refs.password.value
+                    })
+                })
+                .then(response => response.text())
+                .then(data => { 
+                    message = data; 
+                    setTimeout(() => message = '', 3000); 
+                    $refs.name.value = ''; 
+                    $refs.email.value = ''; 
+                    $refs.password.value = ''; 
+                    fetchUsers(); // Refresh user list after creating a new one
+                })
+                .catch(error => { message = 'Error: ' + error.message; setTimeout(() => message = '', 3000); })
+            " class="space-y-4 max-w-md mx-auto">
+                <div>
+                    <label for="name" class="block text-gray-700 text-sm font-bold mb-2">Name:</label>
+                    <input type="text" id="name" x-ref="name" required
+                           class="shadow appearance-none border rounded w-full py-2 px-3 text-gray-700 leading-tight focus:outline-none focus:shadow-outline">
+                </div>
+                <div>
+                    <label for="email" class="block text-gray-700 text-sm font-bold mb-2">Email:</label>
+                    <input type="email" id="email" x-ref="email" required
+                           class="shadow appearance-none border rounded w-full py-2 px-3 text-gray-700 leading-tight focus:outline-none focus:shadow-outline">
+                </div>
+                <div>
+                    <label for="password" class="block text-gray-700 text-sm font-bold mb-2">Password:</label>
+                    <input type="password" id="password" x-ref="password" required
+                           class="shadow appearance-none border rounded w-full py-2 px-3 text-gray-700 leading-tight focus:outline-none focus:shadow-outline">
+                </div>
+                <button type="submit"
+                        class="w-full bg-indigo-500 hover:bg-indigo-700 text-white font-bold py-2 px-4 rounded focus:outline-none focus:shadow-outline">
+                    Create User
+                </button>
+            </form>
+        </div>
+
+        <div class="mb-6 mt-8">
+            <h3 class="text-xl font-bold mb-4 text-gray-800">Manage Users</h3>
+            <div class="flex justify-center mb-4">
+                <input type="text" x-model="emailFilter" @input.debounce.500ms="fetchUsers()" placeholder="Filter by email..."
+                       class="shadow appearance-none border rounded py-2 px-3 text-gray-700 leading-tight focus:outline-none focus:shadow-outline w-full max-w-md">
+            </div>
+
+            <template x-if="users.length > 0">
+                <div class="overflow-x-auto">
+                    <table class="min-w-full bg-white border border-gray-300">
+                        <thead>
+                            <tr>
+                                <th class="py-2 px-4 border-b text-gray-700">ID</th>
+                                <th class="py-2 px-4 border-b text-gray-700">Name</th>
+                                <th class="py-2 px-4 border-b text-gray-700">Email</th>
+                                <th class="py-2 px-4 border-b text-gray-700">Actions</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            <template x-for="user in users" :key="user.ID">
+                                <tr>
+                                    <td class="py-2 px-4 border-b text-gray-700" x-text="user.ID"></td>
+                                    <td class="py-2 px-4 border-b text-gray-700" x-text="user.Name"></td>
+                                    <td class="py-2 px-4 border-b text-gray-700" x-text="user.Email"></td>
+                                    <td class="py-2 px-4 border-b text-gray-700">
+                                        <a :href="'/admin/users/' + user.ID" class="text-blue-500 hover:underline">View Details</a>
+                                    </td>
+                                </tr>
+                            </template>
+                        </tbody>
+                    </table>
+                </div>
+            </template>
+            <template x-if="users.length === 0">
+                <p class="text-gray-600 mt-4">No users found.</p>
+            </template>
+        </div>
+
+        <a href="/admin/logout" class="text-red-500 hover:underline">Admin Logout</a>
+    </div>
+</body>
+</html>
