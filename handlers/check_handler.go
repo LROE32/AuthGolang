@@ -10,7 +10,6 @@ import (
 	"gorm.io/gorm"
 )
 
-// HandleCheckIn records a user's check-in
 func HandleCheckIn(c *fiber.Ctx) error {
 	userID, ok := c.Locals("userID").(uint)
 	if !ok {

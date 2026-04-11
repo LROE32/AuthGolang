@@ -3,50 +3,34 @@ package middleware
 import (
 	"strings"
 
-	"integradora_fiber_version/handlers" // Import the handlers package to use MacCache
+	"integradora_fiber_version/handlers"
 
 	"github.com/gofiber/fiber/v2"
 )
 
 var AllowedIP = struct{}{}
 
-// NetworkAccessControl returns a Fiber middleware that checks network access based on MAC address.
-// It now takes a *handlers.MacCache to retrieve MAC addresses from.
 func NetworkAccessControl(macCache *handlers.MacCache) fiber.Handler {
-	const (
-		routerMacInside  = "82:3f:5d:0c:e7:8b"
-		routerMacOutside = "f2:f6:2d:95:28:a6"
-		allowedStaticIP  = "100.64.160.127"
-	)
+	const localRelayIP = "192.168.1.100" // Cambiar por la IP real del Relay local
 
 	return func(c *fiber.Ctx) error {
-		clientIP := getClientIP(c)
-		clientMac := macCache.GetMac(clientIP) // Use the MacCache to get the MAC address
-
-		var allowed bool
-
-		if clientIP == allowedStaticIP {
-			allowed = true
-		} else if clientMac == "" ||
-			strings.EqualFold(clientMac, routerMacInside) ||
-			strings.EqualFold(clientMac, routerMacOutside) {
-			allowed = false
-		} else {
-			allowed = true
+		sessionID := c.Cookies("session_id")
+		if sessionID == "" {
+			return c.Next()
 		}
 
-		c.Locals(AllowedIP, allowed)
+A		validatedMac := macCache.IsSessionValidated(sessionID)
 
-		if !allowed {
-			return c.Status(fiber.StatusForbidden).JSON(fiber.Map{
-				"error":   true,
-				"message": "Se requiere conexión directa a la red designada para usar esta función.",
-			})
-
-			// Alternativa: redirección (descomentar si prefieres comportamiento web)
-			// return c.Redirect("/inicio?error=Se+requiere+conexi%C3%B3n+directa+a+la+red+designada")
+		if validatedMac == "" {
+			ec2DashboardURL := c.BaseURL() + c.Path()
+			verifyURL := fmt.Sprintf("http://%s:8080/verify?token=%s&next=%s", 
+				localRelayIP, sessionID, url.QueryEscape(ec2DashboardURL))
+			
+			log.Printf("Redirigiendo a validación local: %s", verifyURL)
+			return c.Redirect(verifyURL)
 		}
 
+		c.Locals("clientMac", validatedMac)
 		return c.Next()
 	}
 }
@@ -71,17 +55,5 @@ func getMacAddress(ip string) string {
 		return ""
 	}
 
-	// This part is being removed/commented out as per the new requirement
-	// cmd := exec.Command("ip", "neigh", "show", ip)
-	// output, err := cmd.Output()
-	// if err != nil {
-	// 	return ""
-	// }
-
-	// re := regexp.MustCompile(`(?i)\b([0-9a-f]{2}:){5}[0-9a-f]{2}\b`)
-	// if match := re.FindString(string(output)); match != "" {
-	// 	return strings.ToLower(match)
-	// }
-
-	return "" // Return empty as this function is effectively deprecated for the new flow
+	return ""
 }

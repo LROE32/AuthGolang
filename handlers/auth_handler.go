@@ -4,7 +4,7 @@ import (
 	"log"
 	"integradora_fiber_version/database"
 	"integradora_fiber_version/models"
-	"integradora_fiber_version/utils" // Import utils for HashPassword
+	"integradora_fiber_version/utils"
 
 	"github.com/gofiber/fiber/v2"
 	"github.com/gofiber/fiber/v2/middleware/session"
@@ -12,30 +12,24 @@ import (
 	"gorm.io/gorm"
 )
 
-// AuthHandler holds the session store
 type AuthHandler struct {
 	Store *session.Store
 }
 
-// NewAuthHandler creates a new AuthHandler instance
 func NewAuthHandler(store *session.Store) *AuthHandler {
 	return &AuthHandler{Store: store}
 }
 
-// ShowLoginPage renders the regular user login form
 func (h *AuthHandler) ShowLoginPage(c *fiber.Ctx) error {
 	return c.Render("login", fiber.Map{
 		"Title": "Login",
 	})
 }
 
-// Login handles the regular user login form submission
 func (h *AuthHandler) Login(c *fiber.Ctx) error {
-	// Parse the form data
 	email := c.FormValue("email")
 	password := c.FormValue("password")
 
-	// Find the user by email
 	var user models.User
 	if result := database.DB.Where("email = ?", email).First(&user); result.Error != nil {
 		if result.Error == gorm.ErrRecordNotFound {
@@ -52,14 +46,12 @@ func (h *AuthHandler) Login(c *fiber.Ctx) error {
 		return c.Status(fiber.StatusUnauthorized).Render("login", fiber.Map{"Error": "Invalid credentials"})
 	}
 
-	// Get session
 	sess, err := h.Store.Get(c)
 	if err != nil {
 		log.Printf("Error getting session: %v", err)
 		return c.Status(fiber.StatusInternalServerError).Render("login", fiber.Map{"Error": "Internal server error"})
 	}
 
-	// Set user ID in session
 	sess.Set("userID", user.ID)
 	if err := sess.Save(); err != nil {
 		log.Printf("Error saving session: %v", err)
@@ -69,7 +61,6 @@ func (h *AuthHandler) Login(c *fiber.Ctx) error {
 	return c.Redirect("/app/dashboard") // Redirect to authenticated dashboard
 }
 
-// Logout destroys the user session
 func (h *AuthHandler) Logout(c *fiber.Ctx) error {
 	sess, err := h.Store.Get(c)
 	if err != nil {
@@ -85,7 +76,6 @@ func (h *AuthHandler) Logout(c *fiber.Ctx) error {
 	return c.Redirect("/login")
 }
 
-// AuthRequired is a middleware to check if a regular user is authenticated
 func (h *AuthHandler) AuthRequired(c *fiber.Ctx) error {
 	sess, err := h.Store.Get(c)
 	if err != nil {
@@ -99,19 +89,16 @@ func (h *AuthHandler) AuthRequired(c *fiber.Ctx) error {
 		return c.Redirect("/login")
 	}
 
-	// Store userID in context for later use in handlers
 	c.Locals("userID", userID.(uint))
 	return c.Next()
 }
 
-// ShowAdminLoginPage renders the admin login form
 func (h *AuthHandler) ShowAdminLoginPage(c *fiber.Ctx) error {
 	return c.Render("admin_login", fiber.Map{
 		"Title": "Admin Login",
 	})
 }
 
-// AdminLogin handles the admin login form submission
 func (h *AuthHandler) AdminLogin(c *fiber.Ctx) error {
 	username := c.FormValue("username")
 	password := c.FormValue("password")
@@ -146,7 +133,6 @@ func (h *AuthHandler) AdminLogin(c *fiber.Ctx) error {
 	return c.Redirect("/admin/dashboard")
 }
 
-// AdminLogout destroys the admin session
 func (h *AuthHandler) AdminLogout(c *fiber.Ctx) error {
 	sess, err := h.Store.Get(c)
 	if err != nil {
@@ -162,7 +148,6 @@ func (h *AuthHandler) AdminLogout(c *fiber.Ctx) error {
 	return c.Redirect("/admin/login")
 }
 
-// AdminAuthRequired is a middleware to check if an admin user is authenticated
 func (h *AuthHandler) AdminAuthRequired(c *fiber.Ctx) error {
 	sess, err := h.Store.Get(c)
 	if err != nil {
@@ -180,7 +165,6 @@ func (h *AuthHandler) AdminAuthRequired(c *fiber.Ctx) error {
 	return c.Next()
 }
 
-// HandleCreateUserByAdmin handles the creation of new regular users by an admin
 func (h *AuthHandler) HandleCreateUserByAdmin(c *fiber.Ctx) error {
 	name := c.FormValue("name")
 	email := c.FormValue("email")
@@ -191,7 +175,6 @@ func (h *AuthHandler) HandleCreateUserByAdmin(c *fiber.Ctx) error {
 		return c.Status(fiber.StatusBadRequest).SendString("Name, email, and password are required")
 	}
 
-	// Check if user with this email already exists
 	var existingUser models.User
 	if err := database.DB.Where("email = ?", email).First(&existingUser).Error; err != nil {
 		if err != gorm.ErrRecordNotFound {
@@ -202,7 +185,6 @@ func (h *AuthHandler) HandleCreateUserByAdmin(c *fiber.Ctx) error {
 		return c.Status(fiber.StatusConflict).SendString("User with this email already exists")
 	}
 
-	// Hash the password
 	hashedPassword, err := utils.HashPassword(password)
 	if err != nil {
 		log.Printf("Error hashing password: %v", err)

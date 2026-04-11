@@ -30,8 +30,8 @@ func ConnectDB() {
 	}
 
 	log.Println("Database migrated successfully!")
-	SeedUsers()    // Seed default users
-	SeedAdminUser() // Seed default admin user
+	SeedUsers()
+	SeedAdminUser()
 }
 
 // SeedAdminUser creates a default admin user if one doesn't exist
@@ -64,7 +64,7 @@ func SeedUsers() {
 	var user models.User
 	if err := DB.Where("email = ?", "test@example.com").First(&user).Error; err != nil {
 		if err == gorm.ErrRecordNotFound {
-			hashedPassword, err := utils.HashPassword("password") // Use the HashPassword from utils
+			hashedPassword, err := utils.HashPassword("password")
 			if err != nil {
 				log.Fatalf("Failed to hash password for seeding: %v", err)
 			}

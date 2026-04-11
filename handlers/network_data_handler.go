@@ -13,20 +13,17 @@ import (
 	"github.com/gofiber/websocket/v2"
 )
 
-// WSMessage defines the structure for WebSocket messages.
 type WSMessage struct {
-	Type string          `json:"type"` // "network_update" or "log"
+	Type string          `json:"type"`
 	Data json.RawMessage `json:"data"`
 }
 
-// WSLogData defines the structure for log messages received via WebSocket.
 type WSLogData struct {
 	Level     string    `json:"level"`
 	Message   string    `json:"message"`
 	Timestamp time.Time `json:"timestamp"`
 }
 
-// HandleWebSocket handles WebSocket connections from the Remote_Auth client.
 func HandleWebSocket(macCache *MacCache, expectedAPIKey string) fiber.Handler {
 	return websocket.New(func(c *websocket.Conn) {
 		// API Key authentication (passed as query parameter for handshake)
@@ -77,7 +74,6 @@ func HandleWebSocket(macCache *MacCache, expectedAPIKey string) fiber.Handler {
 						log.Printf("Error unmarshaling log data: %v", err)
 						continue
 					}
-					// Save to database
 					systemLog := models.SystemLog{
 						Source:    "Remote_Auth",
 						Level:     logData.Level,
@@ -104,24 +100,63 @@ type CacheEntry struct {
 	LastUpdated time.Time
 }
 
-// MacCache stores IP to MAC address mappings.
-// It should be initialized in main and passed to handlers/middleware.
+// MacCache stores IP to MAC address mappings and validated sessions.
 type MacCache struct {
-	mu    sync.RWMutex
-	cache map[string]CacheEntry // IP -> CacheEntry
+	mu             		sync.RWMutex
+	cache          		map[string]CacheEntry
+	validatedSessions 	map[string]string
 }
 
-// NewMacCache initializes and returns a new MacCache.
 func NewMacCache() *MacCache {
 	return &MacCache{
-		cache: make(map[string]CacheEntry),
+		cache:             make(map[string]CacheEntry),
+		validatedSessions: make(map[string]string),
+	}
+}
+
+func (mc *MacCache) ValidateSession(token, mac string) {
+	mc.mu.Lock()
+	defer mc.mu.Unlock()
+	mc.validatedSessions[token] = mac
+	log.Printf("Session Validated: Token %s linked to MAC %s", token, mac)
+}
+
+// IsSessionValidated checks if a session has been verified by the Relay.
+func (mc *MacCache) IsSessionValidated(token string) string {
+	mc.mu.RLock()
+	defer mc.mu.RUnlock()
+	return mc.validatedSessions[token]
+}
+
+// HandleVerifySession is the endpoint for the Relay to confirm a session's physical presence.
+func HandleVerifySession(macCache *MacCache, expectedAPIKey string) fiber.Handler {
+	return func(c *fiber.Ctx) error {
+		// Auth check
+		apiKey := c.Get("X-API-KEY")
+		if apiKey == "" || apiKey != expectedAPIKey {
+			return c.Status(fiber.StatusUnauthorized).JSON(fiber.Map{"error": "Unauthorized"})
+		}
+
+		var data struct {
+			Token string `json:"token"`
+			Mac   string `json:"mac"`
+		}
+		if err := c.BodyParser(&data); err != nil {
+			return c.Status(fiber.StatusBadRequest).JSON(fiber.Map{"error": "Invalid body"})
+		}
+
+		if data.Token == "" || data.Mac == "" {
+			return c.Status(fiber.StatusBadRequest).JSON(fiber.Map{"error": "Missing token or mac"})
+		}
+
+		macCache.ValidateSession(data.Token, data.Mac)
+
+		return c.JSON(fiber.Map{"status": "success", "message": "Session validated"})
 	}
 }
 
 const (
-	// cleanupInterval defines how often the cache cleanup routine runs.
 	cleanupInterval = 2 * time.Minute
-	// expirationDuration defines how long an entry remains valid without being updated.
 	expirationDuration = 5 * time.Minute
 )
 
@@ -136,7 +171,6 @@ func (mc *MacCache) UpdateCache(updates map[string]string) {
 }
 
 // GetMac retrieves a MAC address for a given IP from the cache.
-// It also checks if the entry has expired.
 func (mc *MacCache) GetMac(ip string) string {
 	mc.mu.RLock()
 	defer mc.mu.RUnlock()
@@ -147,8 +181,6 @@ func (mc *MacCache) GetMac(ip string) string {
 	// Check if the entry has expired
 	if time.Since(entry.LastUpdated) > expirationDuration {
 		log.Printf("MAC Cache: Entry for IP %s expired. Last updated: %s", ip, entry.LastUpdated.Format(time.RFC3339))
-		// Note: We don't remove it here, cleanup goroutine handles that.
-		// Just return empty to block access.
 		return ""
 	}
 	return entry.MAC
@@ -168,7 +200,7 @@ func HandleMacReport(macCache *MacCache, expectedAPIKey string) fiber.Handler {
 			})
 		}
 
-		var report map[string]string // Expecting a JSON object of IP:MAC
+		var report map[string]string
 		if err := c.BodyParser(&report); err != nil {
 			log.Printf("Error parsing MAC report body: %v", err)
 			return c.Status(fiber.StatusBadRequest).JSON(fiber.Map{
@@ -193,7 +225,6 @@ func HandleMacReport(macCache *MacCache, expectedAPIKey string) fiber.Handler {
 	}
 }
 
-// StartCleanup starts a background goroutine to periodically clean up expired entries.
 func (mc *MacCache) StartCleanup() {
 	ticker := time.NewTicker(cleanupInterval)
 	go func() {

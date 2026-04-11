@@ -3,7 +3,7 @@ package main
 import (
 	"log"
 	"integradora_fiber_version/database"
-	"integradora_fiber_version/handlers" // Import handlers to use MacCache and HandleMacReport
+	"integradora_fiber_version/handlers"
 	"integradora_fiber_version/middleware"
 
 	"github.com/gofiber/fiber/v2"
@@ -17,10 +17,9 @@ func main() {
 	database.ConnectDB()
 
 	store = session.New()
-	macCache := handlers.NewMacCache() // Initialize the new MacCache
-	macCache.StartCleanup()             // Start the background cleanup goroutine
-	const API_KEY = "your_super_secret_api_key_here" // TODO: Change this to a strong, random key and store securely
-
+	macCache := handlers.NewMacCache()
+	macCache.StartCleanup()
+	const API_KEY = "your_super_secret_api_key_here"
 	engine := html.New("./views", ".html")
 
 	app := fiber.New(fiber.Config{
@@ -32,11 +31,14 @@ func main() {
 	// Add the new API endpoint for MAC reports, passing the API_KEY
 	app.Post("/api/report-mac", handlers.HandleMacReport(macCache, API_KEY))
 
+	// API Endpoint for verifying a specific session via local relay
+	app.Post("/api/verify-session", handlers.HandleVerifySession(macCache, API_KEY))
+
 	// WebSocket endpoint for real-time network monitoring and logs
 	app.Get("/ws/network-monitor", handlers.HandleWebSocket(macCache, API_KEY))
 
 	authHandler := handlers.NewAuthHandler(store)
-	adminHandler := handlers.NewAdminHandler() // Initialize the new AdminHandler
+	adminHandler := handlers.NewAdminHandler()
 
 	app.Get("/", func(c *fiber.Ctx) error {
 		return c.Redirect("/login")
@@ -67,7 +69,7 @@ func main() {
 			"Title": "Admin Dashboard",
 		})
 	})
-	adminAuthenticated.Post("/create-user", authHandler.HandleCreateUserByAdmin) // This was already added
+	adminAuthenticated.Post("/create-user", authHandler.HandleCreateUserByAdmin)
 	adminAuthenticated.Get("/users", adminHandler.HandleListUsers)
 	adminAuthenticated.Get("/users/:id", adminHandler.HandleAdminGetUserAndLogs)
 	adminAuthenticated.Delete("/users/:id", adminHandler.HandleAdminDeleteUser)

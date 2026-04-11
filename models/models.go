@@ -26,13 +26,13 @@ type CheckLog struct {
 	gorm.Model
 	UserID    uint      `gorm:"not null"`
 	Timestamp time.Time `gorm:"not null;default:CURRENT_TIMESTAMP"`
-	Type      string    `gorm:"type:varchar(10);not null"` // "in" or "out"
+	Type      string    `gorm:"type:varchar(10);not null"`
 }
 
 type SystemLog struct {
 	gorm.Model
-	Source    string    `gorm:"type:varchar(50);not null"` // e.g., "Remote_Auth"
-	Level     string    `gorm:"type:varchar(10);not null"` // "info", "warn", "error"
+	Source    string    `gorm:"type:varchar(50);not null"`
+	Level     string    `gorm:"type:varchar(10);not null"`
 	Message   string    `gorm:"type:text;not null"`
 	Timestamp time.Time `gorm:"not null"`
 }
