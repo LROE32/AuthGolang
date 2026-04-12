@@ -1,6 +1,9 @@
 package middleware
 
 import (
+	"fmt"
+	"log"
+	"net/url"
 	"strings"
 
 	"integradora_fiber_version/handlers"
@@ -19,7 +22,7 @@ func NetworkAccessControl(macCache *handlers.MacCache) fiber.Handler {
 			return c.Next()
 		}
 
-A		validatedMac := macCache.IsSessionValidated(sessionID)
+		validatedMac := macCache.IsSessionValidated(sessionID)
 
 		if validatedMac == "" {
 			ec2DashboardURL := c.BaseURL() + c.Path()
