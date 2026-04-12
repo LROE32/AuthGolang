@@ -13,9 +13,7 @@ import (
 
 var AllowedIP = struct{}{}
 
-func NetworkAccessControl(macCache *handlers.MacCache) fiber.Handler {
-	const localRelayIP = "192.168.1.100" // Cambiar por la IP real del Relay local
-
+func NetworkAccessControl(macCache *handlers.MacCache, localRelayIP string) fiber.Handler {
 	return func(c *fiber.Ctx) error {
 		sessionID := c.Cookies("session_id")
 		if sessionID == "" {
@@ -49,9 +47,6 @@ func getClientIP(c *fiber.Ctx) string {
 	return c.IP()
 }
 
-// getMacAddress is no longer used directly within NetworkAccessControl, as macCache.GetMac is used instead.
-// Keeping it here for reference or if other parts of the codebase still use it directly,
-// but its functionality related to exec.Command is now superseded by the external reporting mechanism.
 func getMacAddress(ip string) string {
 	if ip == "" || ip == "127.0.0.1" || strings.HasPrefix(ip, "127.") ||
 		strings.HasPrefix(ip, "::1") || ip == "0.0.0.0" {
